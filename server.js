@@ -23,12 +23,15 @@ const FX_MS = { vote: 6000, policy: 4500, execute: 5000, riot: 3000, nominate: 0
 // Bots "think" this long (min, max ms) before acting in each phase.
 const PACE = { nominate: [4000, 8000], vote: [1000, 3500], presLegislate: [4000, 7000], chancLegislate: [4000, 9000], veto: [3000, 6000], power: [5000, 9000] }
 
-function run(room, id, action) {
-  const before = room.fxN, err = G.act(room, id, action)
+// Runs a change to the room; bots then hold still while any reveal it caused plays.
+function run(room, change) {
+  const before = room.fxN, r = change()
   const ms = room.fx.filter(f => f.n > before).reduce((t, f) => t + FX_MS[f.kind], 0)
   if (ms) room.calmUntil = Math.max(room.calmUntil || 0, Date.now()) + ms
-  return err
+  return r
 }
+// Reconnect deadlines and vote timers.
+setInterval(() => { for (const room of rooms.values()) if (run(room, () => G.tick(room))) push(room) }, 1000)
 
 // One bot at a time, after a think delay, so the table can watch (and sweat).
 const botTimers = new Set()
@@ -42,15 +45,12 @@ function scheduleBots(room) {
     if (!rooms.has(room.code)) return
     const ready = room.players.filter(p => G.botMove(room, p))
     const b = ready[Math.floor(Math.random() * ready.length)]
-    if (b) { const m = G.botMove(room, b), err = run(room, b.id, m); if (err) console.error('bot move failed:', b.name, m, err) }
+    if (b) { const m = G.botMove(room, b), err = run(room, () => G.act(room, b.id, m)); if (err) console.error('bot move failed:', b.name, m, err) }
     push(room)
   }, wait)
 }
 
-function setConnected(room, id) {
-  const p = room.players.find(p => p.id === id)
-  if (p) p.connected = [...(streams.get(room.code) || [])].some(s => s.id === id)
-}
+const setConnected = (room, id) => G.presence(room, id, [...(streams.get(room.code) || [])].some(s => s.id === id))
 
 const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)) }
 const cleanName = n => typeof n === 'string' ? n.trim().slice(0, 16) : ''
@@ -66,21 +66,24 @@ function handleApi(body, res) {
   const room = rooms.get(code)
   if (!room) return send(res, 404, { error: `No government with code ${code || '????'}.` })
   if (body.type === 'join') {
-    if (room.players.some(p => p.id === body.id)) return send(res, 200, { code, id: body.id }) // rejoin
+    const back = room.players.find(p => p.id === body.id)
+    if (back) return back.kicked ? send(res, 403, { error: 'The host threw you out of that game.' }) : send(res, 200, { code, id: body.id }) // rejoin
     const name = cleanName(body.name); if (!name) return send(res, 400, { error: 'Pick a name first.' })
     if (room.phase !== 'lobby') return send(res, 400, { error: 'That game already started.' })
     if (room.players.length >= 10) return send(res, 400, { error: 'That government is full (10 max).' })
     const id = crypto.randomUUID(); G.addPlayer(room, id, name); push(room)
     return send(res, 200, { code, id })
   }
-  const err = run(room, body.id, body)
+  if (room.players.find(p => p.id === body.id)?.kicked) return send(res, 403, { error: 'The host threw you out of that game.' })
+  const err = run(room, () => G.act(room, body.id, body))
   if (err) return send(res, 400, { error: err })
   push(room); send(res, 200, {})
+  if (body.type === 'kick') for (const s of streams.get(code) || []) if (s.id === body.target) s.res.end() // after they got the news
 }
 
 function handleEvents(req, res, url) {
   const room = rooms.get((url.searchParams.get('code') || '').toUpperCase()), id = url.searchParams.get('id')
-  if (!room || !room.players.some(p => p.id === id)) { res.writeHead(404); return res.end() }
+  if (!room || !room.players.some(p => p.id === id && !p.kicked)) { res.writeHead(404); return res.end() }
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
   const s = { id, res }, set = streams.get(room.code) || new Set()
   streams.set(room.code, set); set.add(s); setConnected(room, id); push(room)

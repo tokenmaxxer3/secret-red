@@ -10,7 +10,8 @@
   :root { --red:#c8102e; --dred:#7a0a1c; --navy:#16213a; --blue:#2b5aa8; --paper:#efe4cc; --ink:#1b1b1b; --gold:#e0b23a; }
   * { box-sizing:border-box }
   body { margin:0; min-height:100vh; font-family:'Special Elite', 'Courier New', monospace; color:var(--ink); overflow-x:hidden;
-    background: repeating-conic-gradient(from 0deg at 50% -10%, #1c2a48 0 6deg, var(--navy) 6deg 12deg); background-attachment:fixed }
+    background:repeating-conic-gradient(from 0deg at 50% 120%, #ffffff06 0 5deg, transparent 5deg 10deg), linear-gradient(#070b16, #121c33 55%, #2a1a2e);
+    background-attachment:fixed }
   #app { position:relative; z-index:1 }
   h1, h2, button, .bigcode, .banner, .label, .chip { font-family:Oswald, Impact, sans-serif; text-transform:uppercase; letter-spacing:1px }
   button { font-weight:700; font-size:15px; border:0; border-radius:4px; padding:10px 16px; cursor:pointer; color:#fff;
@@ -248,10 +249,40 @@
   @keyframes splat { from { transform:scale(0) } }
   .flashbang { position:fixed; inset:0; background:#fff; z-index:30; pointer-events:none; animation:bangfade .35s forwards } @keyframes bangfade { to { opacity:0 } }
   body.recoil #app { animation:shake .08s 4 }
+  /* chat */
+  .chat { margin-top:16px } .chat ul { list-style:none; margin:6px 0; padding:0; height:180px; overflow:auto; font-size:14px }
+  .chat li { padding:3px 0; word-wrap:break-word } .chat li b { font-family:Oswald; font-weight:500 } .chat li.mine b { color:var(--red) }
+  .chat li.new { animation:slidein .25s both } .chat li.dead { opacity:.55 }
+  .chat form { display:flex; gap:6px } .chat input { font-size:15px; padding:8px 10px } .chat button { padding:8px 12px }
+  /* vote clock, dropped players, accusations */
+  .clock { font-family:Oswald; font-size:22px; letter-spacing:2px; display:inline-block; margin:0 6px } .clock.low { color:var(--red); animation:pulse .8s infinite }
+  #drops:empty { display:none }
+  #drops { max-width:1120px; margin:0 auto 10px; padding:0 16px; display:grid; gap:6px }
+  .drop { background:#fff1b8; border-left:4px solid var(--red); border-radius:4px; padding:8px 12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; animation:slidein .3s both }
+  .drop .dl { font-family:Oswald; font-size:18px } .drop button { padding:5px 10px; font-size:13px }
+  .accbtn { margin-left:auto; padding:4px 8px; font-size:16px; background:#0000000f; box-shadow:none } .accbtn.on { background:var(--red) }
+  .accused { position:absolute; right:-2px; top:4px; background:var(--red); color:#fff; font:700 11px Oswald; padding:1px 5px; border-radius:8px; animation:pop .3s both }
+  #strings { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:7 }
+  #strings path { fill:none; stroke:#ff2b45; stroke-width:2.5; stroke-linecap:round; filter:drop-shadow(0 0 3px #ff2b45aa);
+    stroke-dasharray:1200; stroke-dashoffset:1200; animation:string .9s ease-out forwards } @keyframes string { to { stroke-dashoffset:0 } }
+  #strings circle { fill:#ffd34e; stroke:#7a0a1c; stroke-width:2 }
+  /* backdrop: a night city under searchlights, propaganda-poster halftone, drifting ash */
+  body::before { content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:radial-gradient(#ffffff0c 1px, transparent 1.6px) 0 0/7px 7px, radial-gradient(ellipse at 50% 110%, #c8102e40, transparent 60%) }
+  #city { position:fixed; left:0; bottom:0; width:100%; height:34vh; min-height:200px; pointer-events:none; z-index:0 }
+  #city .smoke { transform-box:fill-box; transform-origin:center; fill:#8a93a6; opacity:0; animation:smoke 7s linear infinite } @keyframes smoke { 0% { opacity:.35; transform:translate(0,0) scale(.6) } 100% { opacity:0; transform:translate(40px,-120px) scale(2.6) } }
+  #city .win { fill:#ffd36a; animation:winblink 9s steps(1) infinite } @keyframes winblink { 50% { opacity:.25 } }
+  #ash { position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.3;
+    background-image:radial-gradient(2px 2px at 20px 30px, #fff, transparent), radial-gradient(1.5px 1.5px at 130px 90px, #fff, transparent),
+      radial-gradient(2px 2px at 220px 160px, #fff, transparent), radial-gradient(1px 1px at 290px 230px, #fff, transparent);
+    background-size:320px 260px; animation:ash 22s linear infinite } @keyframes ash { to { background-position:80px 260px } }
 </style>
 </head>
 <body>
 <div id="lights"><i></i><i></i></div>
+<svg id="city" viewBox="0 0 1200 240" preserveAspectRatio="xMidYMax slice"></svg>
+<div id="ash"></div>
+<svg id="strings"></svg>
 <div id="app"></div>
 <div id="toast"></div>
 <div id="ov"></div>
@@ -381,7 +412,9 @@ setInterval(() => st?.phase === 'vote' && myTurn(st) && !fxBusy && sfx('tick'), 
 function onState(next) {
   const prevVoted = st?.voted?.length || 0
   st = next
-  if (!st.players.some(p => p.id === S.id)) return leave('You were thrown out of the room.')
+  if (!st.players.some(p => p.id === S.id && !p.kicked)) return leave('You were thrown out of the room.')
+  // Countdowns arrive as "ms left"; turn them into local deadlines so the clocks tick between updates.
+  const t = performance.now(); voteAt = t + (st.voteLeft || 0); st.players.forEach(p => dropAt[p.id] = t + p.dropLeft)
   const last = st.fx.length ? st.fx[st.fx.length - 1].n : 0
   if (fxSeen !== null) fxQueue.push(...st.fx.filter(f => f.n > fxSeen && f.kind !== 'nominate')) // first state: don't replay history
   if (fxSeen !== null && st.fx.some(f => f.n > fxSeen && f.kind === 'nominate')) sfx('gavel')
@@ -390,7 +423,59 @@ function onState(next) {
   document.body.classList.toggle('danger', st.phase !== 'lobby' && st.phase !== 'over' && st.com >= 3)
   runFx()
   if (!fxBusy) { render(); turnAlert() }
+  renderChat(); clocks() // chat and clocks keep going during reveals
 }
+
+// ---- Chat: the log only ever grows, so new lines are appended and the input is never re-rendered.
+function renderChat() {
+  const ul = $('#chatlog'); if (!ul || !st) return
+  const fresh = st.chat.filter(m => m.n > (ul._n ?? 0)), first = ul._n === undefined
+  if (!fresh.length) { ul._n ??= 0; return }
+  const stick = ul.scrollTop + ul.clientHeight >= ul.scrollHeight - 30 // only auto-scroll if already at the bottom
+  for (const m of fresh) {
+    const p = P(m.id)
+    ul.insertAdjacentHTML('beforeend', `<li class="${first ? '' : 'new'} ${m.id === st.me ? 'mine' : ''} ${p && !p.alive ? 'dead' : ''}"><b>${esc(m.name)}${p && !p.alive ? ' ✝️' : ''}:</b> ${esc(m.text)}</li>`)
+  }
+  if (!first && fresh.some(m => m.id !== st.me)) sfx('flip')
+  ul._n = fresh[fresh.length - 1].n
+  if (stick || first) ul.scrollTop = ul.scrollHeight
+}
+const chatBox = () => `<div class="card chat"><div class="label">📻 Back channel</div><ul id="chatlog"></ul>
+  <form onsubmit="event.preventDefault();sendChat()"><input id="chatin" maxlength="200" placeholder="Say something…" autocomplete="off"><button class="blue">Send</button></form></div>`
+async function sendChat() { const i = $('#chatin'), text = i.value.trim(); if (!text) return; const j = await act('chat', { text }); if (!j.error) i.value = '' }
+
+// ---- Clocks: the vote timer and reconnect countdowns, updated in place every second.
+let voteAt = 0, dropAt = {}
+const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+function clocks() {
+  const t = performance.now(), v = $('#vclock')
+  if (v) { v.textContent = '⏱️ ' + mmss(voteAt - t); v.classList.toggle('low', voteAt - t < 30e3) }
+  document.querySelectorAll('.dl').forEach(e => e.textContent = mmss(dropAt[e.dataset.id] - t))
+  if (st && !fxBusy) drawStrings() // re-measure once the portraits have finished sliding in
+}
+setInterval(clocks, 1000)
+
+// Players who dropped out mid-game: everyone sees the countdown, the host can wait longer or throw them out.
+function drops() {
+  const isHost = st.me === st.hostId
+  return st.players.filter(p => p.dropLeft > 0 || (p.subbed && !p.kicked)).map(p => `<div class="drop">📡 <b>${esc(p.name)}</b>
+    ${p.subbed ? 'is gone. A bot holds their seat until they come back.' : `lost connection. A bot takes over in <span class="dl" data-id="${esc(p.id)}"></span>`}
+    ${isHost ? `<span style="margin-left:auto"></span>${p.subbed ? '' : `<button class="blue" onclick="act('extend',{target:'${p.id}'})">+1 min</button>`}
+      <button onclick="act('kick',{target:'${p.id}'})">Kick</button>` : ''}</div>`).join('')
+}
+
+// ---- Accusations: red strings from the accuser's portrait to the accused, along the bottom row.
+function drawStrings() {
+  const svg = $('#strings'), acc = st?.phase !== 'lobby' && st?.accuse || {}
+  const head = id => { const r = document.querySelector(`#table .seat[data-id="${CSS.escape(id)}"] .fig`)?.getBoundingClientRect(); return r && [r.left + r.width / 2, r.top + 26] }
+  const html = Object.entries(acc).map(([a, b]) => {
+    const p = head(a), q = head(b); if (!p || !q) return ''
+    const lift = 50 + Math.abs(p[0] - q[0]) * .25
+    return `<path d="M${p[0]} ${p[1]} Q${(p[0] + q[0]) / 2} ${Math.min(p[1], q[1]) - lift} ${q[0]} ${q[1]}"/><circle cx="${q[0]}" cy="${q[1]}" r="5"/><circle cx="${p[0]}" cy="${p[1]}" r="3"/>`
+  }).join('')
+  if (svg._h !== html) { svg._h = html; svg.innerHTML = html }
+}
+addEventListener('resize', () => st && drawStrings())
 
 async function api(body) {
   const r = await fetch('/api', { method:'POST', headers:{ 'content-type':'application/json' }, body: JSON.stringify({ code:S?.code, id:S?.id, ...body }) })
@@ -491,8 +576,9 @@ function seats() {
     const cls = [p.id === st.me && 'me', g && !p.alive && 'dead', thinking && 'thinking', p.id === actor && 'acting', target && 'target'].filter(Boolean).join(' ')
     const chip = g && p.alive && (p.id === st.president ? '<span class="chipx pres">President</span>' : p.id === st.chancellor ? '<span class="chipx chanc">Chancellor</span>' : '')
     const mark = g && (!p.alive ? '✝️' : st.phase === 'vote' && st.voted.includes(p.id) ? '🗳️' : '')
+    const acc = g && p.alive && accusers(p.id)
     return `<div class="seat ${cls}" data-id="${esc(p.id)}" ${target ? `tabindex="0" role="button" aria-label="Shoot ${esc(p.name)}"` : ''} style="animation-delay:${i * .05}s">${chip || ''}<div class="fig">${p.face
-      ? `<img class="body" src="${faceUrl(p)}" alt="">` : `${SHOULDERS}<div class="head"></div>`}${mark ? `<span class="mark">${mark}</span>` : ''}</div>
+      ? `<img class="body" src="${faceUrl(p)}" alt="">` : `${SHOULDERS}<div class="head"></div>`}${mark ? `<span class="mark">${mark}</span>` : ''}${acc ? `<span class="accused">👉${acc}</span>` : ''}</div>
       <div class="plate">${esc(p.name)}</div></div>`
   }).join('')
 }
@@ -512,7 +598,7 @@ function render() {
   document.body.classList.toggle('seated', want !== 'home')
   if (want === 'home') {
     if (screen === 'home') return
-    screen = 'home'; patch('#table', '')
+    screen = 'home'; patch('#table', ''); $('#strings').innerHTML = $('#strings')._h = ''
     app.innerHTML = `<div class="home wrap"><div class="logo">☭</div><h1>Secret <span>Red</span></h1>
       <p class="sub">Democracy is fragile. Your friends are liars. One of them answers to the Chairman.</p>
       <div class="card" style="text-align:left"><div class="stamp">TOP SECRET</div><div class="label">Agent name</div>
@@ -527,17 +613,19 @@ function render() {
   }
   if (screen !== want) {
     screen = want
-    app.innerHTML = `<header id="hd"></header>` + (want === 'lobby' ? `<div id="main"></div>` : `<div class="wrap grid"><div><div class="card">
+    app.innerHTML = `<header id="hd"></header>` + (want === 'lobby' ? `<div id="main"></div><div class="wrap" style="max-width:680px;padding-top:0">${chatBox()}</div>`
+      : `<div id="drops"></div><div class="wrap grid"><div><div class="card">
       <div class="stamp">STATE OF THE NATION</div><div id="board"></div><div id="act" class="action"></div></div></div>
-      <div><div class="card"><div id="plist" class="players"></div><div id="rolebox" class="role"></div><div id="notes"></div></div>
+      <div><div class="card"><div id="plist" class="players"></div><div id="rolebox" class="role"></div><div id="notes"></div></div>${chatBox()}
       <div class="card" style="margin-top:16px"><div class="label">📰 The Daily Report</div><ul class="log" id="log"></ul>${rules()}</div></div></div>`)
     logShown = []; lobbySeen = new Set()
   }
   patch('#hd', `<h1>☭ Secret <span>Red</span></h1><span class="chip">${st.code}</span><button class="ghost" title="Sound on/off" onclick="toggleMute()">${muted ? '🔇' : '🔊'}</button><button class="ghost" onclick="leave()">Defect</button>`)
-  if (want === 'lobby') { patch('#table', seats()); return patch('#main', lobby()) }
+  if (want === 'lobby') { patch('#table', seats()); drawStrings(); return patch('#main', lobby()) }
   if (fxBusy) return // hold the table still until the reveal is over
   document.body.classList.toggle('aiming', !!aiming()); if (!aiming()) fired = false
-  patch('#table', seats())
+  patch('#table', seats()); drawStrings()
+  patch('#drops', drops())
   patch('#board', board())
   patch('#act', action()); $('#act').classList.toggle('yourturn', !!myTurn(st))
   patch('#plist', players())
@@ -568,6 +656,9 @@ function lobby() {
     <div class="plist">${st.players.map(p => `<div class="player ${lobbySeen.has(p.id) ? '' : 'new'}">${ava(p)}<div><b>${esc(p.name)}${p.id === st.hostId ? ' ★' : ''}</b>
       <small>${p.id === st.me ? 'you' : p.bot ? 'bot' : p.connected ? 'present' : 'missing'}</small></div>
       ${isHost && p.id !== st.me ? `<button class="plain" style="color:var(--red);margin-left:auto;padding:4px 8px" title="Throw out" onclick="act('kick',{target:'${p.id}'})">✕</button>` : ''}</div>`).join('')}</div>
+    <div class="row" style="justify-content:center;margin-bottom:12px"><span class="label">⏱️ Time to vote</span>${isHost
+      ? `<select onchange="act('voteTime',{secs:+this.value})" style="font:inherit;padding:4px">${[60, 120, 300, 600].map(s => `<option value="${s}" ${s === st.voteSecs ? 'selected' : ''}>${s / 60} min</option>`).join('')}</select>`
+      : `<b>${st.voteSecs / 60} min</b>`}</div>
     <div style="text-align:center">${isHost
       ? `<button ${n < 5 || n > 10 ? 'disabled' : ''} onclick="act('start')">🏛️ Convene the government (${n}/5+)</button>
          ${n < 5 ? `<div class="muted" style="margin-top:8px">Short on traitors? Add bots to fill the seats.</div>` : ''}`
@@ -635,7 +726,8 @@ function action() {
       const n = alive.length, v = st.voted.length
       const box = `<div class="ballotbox"><div class="bslot"></div>${v ? `<i class="ballot" data-v="${v}"></i>` : ''}<span>${v} / ${n}</span></div>
         <div class="tally">${alive.map((_, i) => `<i class="${i < v ? 'in' : ''}"></i>`).join('')}</div>`
-      const head = `<h2>President ${esc(pres.name)} + Chancellor ${esc(chanc.name)}?</h2>`
+      const head = `<h2>President ${esc(pres.name)} + Chancellor ${esc(chanc.name)}?</h2><div><span class="clock" id="vclock"></span>${st.me === st.hostId
+        ? `<button class="plain" style="padding:5px 10px" onclick="act('skipVote')" title="Missing ballots count as abstentions">⏭️ Seal the box now</button>` : ''}</div>`
       if (!m.alive) return head + box + `<div class="muted">⚰️ The dead don't vote. (Usually.)</div>`
       if (st.voted.includes(st.me)) return head + box + `<div class="muted">Ballot cast. Waiting on ${n - v} more<span class="dots"></span></div>`
       return head + `<div class="row" style="justify-content:center"><button class="slip aye pop" data-drag="vote" data-yes="1">✔ AYE<small>Ja. Form it.</small></button>
@@ -683,7 +775,9 @@ function action() {
   return ''
 }
 
+const accusers = id => Object.values(st.accuse || {}).filter(v => v === id).length
 function players() {
+  const canAccuse = st.phase !== 'over' && me().alive
   return st.players.map(p => {
     const term = st.phase === 'nominate' && (p.id === st.lastChanc || (p.id === st.lastPres && st.players.filter(x => x.alive).length > 5))
     const vote = st.phase === 'vote' ? (st.voted.includes(p.id) ? '🗳️ voted' : p.alive ? '🤔 deciding' : '')
@@ -692,7 +786,8 @@ function players() {
     return `<div class="player ${p.alive ? '' : 'dead'} ${p.id === st.president ? 'pres' : ''} ${p.id === st.chancellor ? 'chanc' : ''}">
       ${p.connected ? '' : '<span class="off" title="disconnected"></span>'}${ava(p)}
       <div><b>${esc(p.name)}${p.id === st.me ? ' (you)' : ''}</b>${roleTag(p)}${p.bot ? ' <span class="tag bot">BOT</span>' : ''}
-      <small style="display:block">${p.alive ? vote : 'executed'}${term ? ' · term-limited' : ''}</small></div>${badge}</div>`
+      <small style="display:block">${p.alive ? vote : 'executed'}${term ? ' · term-limited' : ''}${accusers(p.id) ? ` · 👉 ${accusers(p.id)}` : ''}</small></div>${badge}
+      ${canAccuse && p.alive && p.id !== st.me ? `<button class="accbtn ${st.accuse[st.me] === p.id ? 'on' : ''}" title="${st.accuse[st.me] === p.id ? 'Take it back' : 'Accuse ' + esc(p.name)}" onclick="act('accuse',{target:'${p.id}'})">👉</button>` : ''}</div>`
   }).join('')
 }
 
@@ -756,6 +851,37 @@ async function ptSave() { const j = await act('face', { data:$('#pc').toDataURL(
   pc.onpointerdown = e => { pc.setPointerCapture(e.pointerId); ptSnap(); const p = ptPos(e); if (pt.tool === 'fill') return ptFill(...p); pt.down = true; pt.last = p; ptLine(p, p) }
   pc.onpointermove = e => { if (!pt.down) return; const p = ptPos(e); ptLine(pt.last, p); pt.last = p }
   pc.onpointerup = pc.onpointercancel = () => pt.down = false
+}
+
+// ---- Backdrop: a night city drawn once. Seeded, so it looks the same every visit.
+{
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647
+  const W = 1200, H = 240
+  const blocks = (hMin, hMax, color, lit) => {
+    let s = ''
+    for (let x = 0; x < W;) {
+      const w = 24 + rnd() * 50, h = hMin + rnd() * (hMax - hMin)
+      s += `<rect x="${x}" y="${H - h}" width="${w + 1}" height="${h}" fill="${color}"/>`
+      for (let wy = H - h + 10; wy < H - 12; wy += 14) for (let wx = x + 6; wx < x + w - 8; wx += 11)
+        if (rnd() < lit) s += `<rect class="win" x="${wx}" y="${wy}" width="5" height="7" style="opacity:${.35 + rnd() * .5};animation-delay:${-rnd() * 9}s"/>`
+      x += w
+    }
+    return s
+  }
+  const ink = '#070b15', smoke = x => [0, 2.3, 4.6].map(d => `<circle class="smoke" cx="${x}" cy="112" r="9" style="animation-delay:${-d}s"/>`).join('')
+  $('#city').innerHTML = blocks(70, 175, '#121b31', .06)
+    // capitol dome
+    + `<g fill="${ink}"><rect x="160" y="170" width="190" height="70"/><rect x="215" y="140" width="80" height="32"/><path d="M212 142 A43 40 0 0 1 298 142Z"/>
+       <rect x="253" y="76" width="4" height="30"/><path d="M257 76h14l-4 5 4 5h-14z" fill="#c8102e"/>
+       ${[0, 1, 2, 3, 4, 5, 6].map(i => `<rect x="${170 + i * 26}" y="178" width="6" height="62" fill="#0e1528"/>`).join('')}</g>`
+    // factory with smokestacks
+    + `<g fill="${ink}"><path d="M520 240V180l30-20v20l30-20v20l30-20v20l30-20v80z"/><rect x="545" y="112" width="14" height="70"/><rect x="590" y="100" width="16" height="82"/></g>${smoke(552)}${smoke(598)}`
+    // the Party's tower, red star on top
+    + `<g fill="${ink}"><rect x="790" y="150" width="130" height="90"/><rect x="815" y="105" width="80" height="46"/><rect x="835" y="68" width="40" height="38"/>
+       <rect x="847" y="44" width="16" height="25"/><path d="M851 44 L855 18 L859 44Z"/></g><text x="855" y="20" font-size="18" text-anchor="middle" fill="#ff2b45" style="filter:drop-shadow(0 0 6px #ff2b45)">★</text>`
+    // radio mast with a blinking light
+    + `<g stroke="${ink}" stroke-width="3"><path d="M1060 240 L1075 70 L1090 240 M1064 200h22 M1068 150h14 M1071 110h8"/></g><circle class="win" cx="1075" cy="68" r="3" fill="#ff2b45" style="animation-duration:2s"/>`
+    + blocks(25, 95, ink, .1)
 }
 
 if (S && (!urlRoom || urlRoom === S.code)) api({ type:'join' }).then(j => j.error ? leave() : enter(j))

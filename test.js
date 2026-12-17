@@ -59,4 +59,55 @@ assert.equal(G.act(f, 'h', { type: 'face', data: png + 'A'.repeat(150000) }), 'T
 assert.equal(G.act(f, 'h', { type: 'face', data: png }), undefined)
 assert.equal(G.view(f, 'h').players[0].face, 1)
 
+// A 5-human game for the timer, reconnect, chat and accuse rules.
+function humans() {
+  const r = G.newRoom('H'); G.addPlayer(r, 'h', 'Host'); r.hostId = 'h'
+  for (const id of ['a', 'b', 'c', 'd']) G.addPlayer(r, id, id.toUpperCase())
+  r.players.forEach(p => G.presence(r, p.id, true))
+  assert.equal(G.act(r, 'a', { type: 'voteTime', secs: 60 }), 'Cannot change the vote timer.')
+  assert.equal(G.act(r, 'h', { type: 'voteTime', secs: 120 }), undefined)
+  G.act(r, 'h', { type: 'start' })
+  G.act(r, r.president, { type: 'nominate', target: G.eligible(r)[0] })
+  return r
+}
+// Vote timer: runs out with 2 aye, 1 nay, 2 missing -> passes on the ballots cast.
+let h = humans()
+assert.equal(h.voteEnds - Date.now() > 119e3, true)
+const ids = h.players.map(p => p.id)
+G.act(h, ids[0], { type: 'vote', yes: true }); G.act(h, ids[1], { type: 'vote', yes: true }); G.act(h, ids[2], { type: 'vote', yes: false })
+assert.equal(G.tick(h, h.voteEnds - 1), false)
+assert.equal(G.tick(h, h.voteEnds + 1), true); assert.equal(h.phase, 'presLegislate')
+// Host closes the ballot early; a tie fails.
+h = humans()
+assert.equal(G.act(h, 'a', { type: 'skipVote' }), 'No vote to close.')
+G.act(h, 'a', { type: 'vote', yes: true }); G.act(h, 'b', { type: 'vote', yes: false })
+assert.equal(G.act(h, 'h', { type: 'skipVote' }), undefined); assert.equal(h.phase, 'nominate'); assert.equal(h.tracker, 1)
+// Reconnect: a minute of grace, the host can add more, then a bot sits in; coming back reclaims the seat.
+h = humans()
+G.presence(h, 'a', false); const pa = h.players.find(p => p.id === 'a')
+assert(pa.dropAt > Date.now() + 59e3 && !pa.connected)
+assert.equal(G.act(h, 'b', { type: 'extend', target: 'a' }), 'Nobody to wait for.')
+assert.equal(G.act(h, 'h', { type: 'extend', target: 'a' }), undefined); assert(pa.dropAt > Date.now() + 119e3)
+G.tick(h, pa.dropAt + 1); assert(pa.bot && pa.subbed && !pa.dropAt)
+assert(G.botMove(h, pa) || h.phase !== 'vote' || 'a' in h.votes) // the bot can play the seat
+G.presence(h, 'a', true); assert(!pa.bot && !pa.subbed && pa.connected)
+// Mid-game kick: the seat becomes a bot for good, the host moves on if the host is the one gone.
+assert.equal(G.act(h, 'b', { type: 'kick', target: 'a' }), 'Cannot kick.')
+assert.equal(G.act(h, 'h', { type: 'kick', target: 'a' }), undefined); assert(pa.bot && pa.kicked)
+G.presence(h, 'a', true); assert(pa.bot && !pa.connected) // no reclaiming after a kick
+G.presence(h, 'h', false); G.tick(h, Date.now() + 61e3); assert.notEqual(h.hostId, 'h')
+// Chat: trimmed, capped, rate-limited.
+assert.equal(G.act(h, 'b', { type: 'chat', text: '   ' }), 'Say something.')
+assert.equal(G.act(h, 'b', { type: 'chat', text: '  hi \n there  ' + 'x'.repeat(300) }), undefined)
+assert.equal(h.chat.at(-1).text.length, 200); assert(h.chat.at(-1).text.startsWith('hi there'))
+assert.equal(G.act(h, 'b', { type: 'chat', text: 'again' }), 'Slow down, comrade.')
+// Accuse: toggles, not yourself, cleared when someone dies.
+assert.equal(G.act(h, 'b', { type: 'accuse', target: 'b' }), 'You cannot accuse them.')
+assert.equal(G.act(h, 'b', { type: 'accuse', target: 'c' }), undefined); assert.equal(G.view(h, 'd').accuse.b, 'c')
+assert.equal(G.act(h, 'b', { type: 'accuse', target: 'c' }), undefined); assert.equal(h.accuse.b, undefined)
+G.act(h, 'b', { type: 'accuse', target: 'c' }); h.players.find(p => p.id === 'c').alive = false
+h.phase = 'power'; h.power = 'execute'; const pres = h.players.find(p => p.id === h.president)
+const victim = h.players.find(p => p.alive && p.id !== pres.id && p.id !== 'b'); h.accuse.b = victim.id
+G.act(h, pres.id, { type: 'power', target: victim.id }); assert.equal(h.accuse.b, undefined)
+
 console.log('ok', wins)
