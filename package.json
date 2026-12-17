@@ -1,0 +1,14 @@
+{
+  "name": "secret-red",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multiplayer hidden-role party game: Liberals vs Communists.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
