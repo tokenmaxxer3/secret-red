@@ -147,8 +147,30 @@
   .badge.pres { background:#9a7516 } .badge.chanc { background:var(--blue) }
   .off { position:absolute; left:4px; top:4px; width:9px; height:9px; border-radius:50%; background:var(--red) }
   .players { display:grid; gap:10px } .role { margin-top:12px; text-align:center }
-  .dossier { padding:14px; border-radius:4px; background:#c9b68a; cursor:pointer; user-select:none; border:2px solid #8a7445; transition:transform .2s }
-  .dossier:hover { transform:rotate(-1deg) scale(1.02) } .dossier.open { background:var(--navy); color:#fff; border-color:var(--navy); animation:pop .3s }
+  .dossier { width:100%; padding:14px; background:#c99a45; color:var(--ink); border:2px solid #8a6a2a; box-shadow:0 4px 0 #8a6a2a; font-size:18px }
+  .dossier small { display:block; font:12px 'Special Elite'; text-transform:none; opacity:.75 } .dossier:hover { transform:rotate(-1deg) scale(1.02) }
+  /* role briefing overlay */
+  #brief { position:fixed; inset:0; z-index:26; display:none; place-items:center; background:radial-gradient(#0008, #000e); padding:12px; overflow:auto }
+  #brief.on { display:grid; animation:fadein .3s }
+  .bwrap { text-align:center; color:#fff } .bwrap h1 { margin:0 0 6px; font-size:34px; animation:slam .6s both }
+  .bfolder { position:relative; width:min(440px, 90vw); height:250px; margin:250px auto 0; cursor:grab; user-select:none; touch-action:none; outline:none;
+    animation:slideup .6s .2s both } .bfolder:focus-visible { outline:3px dashed var(--gold); outline-offset:8px }
+  .bback { position:absolute; inset:0; background:#b8873a; border-radius:4px 10px 6px 6px }
+  .bback::before { content:''; position:absolute; left:18px; top:-22px; width:130px; height:24px; background:#b8873a; border-radius:8px 8px 0 0 }
+  .bcard { position:absolute; left:22px; right:22px; top:10px; height:236px; overflow:hidden; border-radius:4px; padding:20px 18px; color:#fff; z-index:1;
+    transition:transform .35s cubic-bezier(.2,1.3,.4,1); box-shadow:0 -4px 20px #0006 }
+  .bfolder.open .bcard { transform:translateY(-232px) rotate(-1.5deg) }
+  .bcard.liberal { background:linear-gradient(160deg, #3a6cc0, #1d3f7a) } .bcard.communist { background:linear-gradient(160deg, #d4142f, #6e0716); color:var(--gold) }
+  .bcard.chairman { background:linear-gradient(160deg, #222, #050505); color:var(--gold); box-shadow:0 0 0 3px var(--gold), 0 -4px 30px #e0b23a66 }
+  .bicon { font-size:64px; line-height:1 } .btitle { font:700 40px Oswald; letter-spacing:3px; margin:4px 0 }
+  .bcard p { margin:6px 0; font-size:15px } .ballies { background:#0004; padding:6px; border-radius:4px }
+  .bfront { position:absolute; inset:26px 0 0; background:linear-gradient(#e3b866, #d4a650); border-radius:4px; z-index:2; box-shadow:0 -3px 8px #0004;
+    display:grid; place-items:center; transition:transform .35s } .bfolder.open .bfront { transform:rotateX(14deg) translateY(6px) }
+  .bfolder { perspective:800px } .bfolder:not(.open):hover .bfront { transform:translateY(-4px) }
+  .bstamp { font:700 46px Oswald; color:var(--red); border:5px solid var(--red); padding:0 14px; transform:rotate(-8deg); opacity:.85; letter-spacing:4px; animation:slam .5s .8s both }
+  .blabel { position:absolute; left:16px; bottom:12px; text-align:left; color:#4a3412; font-size:14px; line-height:1.4 }
+  .clip { position:absolute; right:30px; top:-16px; width:16px; height:46px; border:3px solid #9aa3ad; border-radius:8px }
+  .bhint { margin:16px 0 12px; color:#d8d2c2 } @keyframes fadein { from { opacity:0 } }
   .log { max-height:280px; overflow:auto; font-size:14px; margin:0; padding-left:0; list-style:none } .log li { padding:5px 0; border-bottom:1px dashed #0002 }
   .log li.new { animation:slidein .5s both; background:linear-gradient(90deg, #e0b23a44, transparent) }
   .notes { background:#fff1b8; border-radius:4px; padding:8px 12px; margin-top:10px; border-left:4px solid var(--red) }
@@ -235,6 +257,13 @@
   body.aiming, body.aiming * { cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg fill='none' stroke='%23ff2b45' stroke-width='2'%3E%3Ccircle cx='16' cy='16' r='10'/%3E%3Cpath d='M16 0v10M16 22v10M0 16h10M22 16h10'/%3E%3C/g%3E%3C/svg%3E") 16 16, crosshair }
   #gun { position:fixed; right:24px; bottom:160px; font-size:76px; z-index:8; display:none; pointer-events:none; filter:drop-shadow(0 6px 6px #000a) }
   #gun span { display:inline-block; transition:transform .08s }
+  /* everyone else watches the President's crosshair drift across the faces */
+  #scope { position:fixed; left:0; top:0; width:64px; height:64px; margin:-32px 0 0 -32px; z-index:8; pointer-events:none; display:none;
+    transition:left .1s linear, top .1s linear; filter:drop-shadow(0 0 6px #ff2b45) }
+  #scope.on { display:block } #scope.fire { animation:recoil .3s }
+  #scope::after { content:'PRESIDENT'; position:absolute; left:50%; top:66px; transform:translateX(-50%); font:700 10px Oswald; letter-spacing:2px; color:#ff2b45 }
+  .seat.aimed .fig { filter:drop-shadow(0 0 10px #ff2b45) drop-shadow(0 0 2px #fff) } .seat.aimed .plate { background:var(--red); color:#fff }
+  body.insights::after { opacity:1; animation:throb .5s infinite }
   body.aiming #gun { display:block; animation:handed .6s both } @keyframes handed { from { transform:translate(140px,90px) rotate(50deg); opacity:0 } }
   #gun.bang { animation:recoil .35s } @keyframes recoil { 30% { transform:translate(20px,6px) rotate(-16deg) } }
   .seat.target { pointer-events:auto } /* the row itself lets clicks through to the page */
@@ -288,6 +317,8 @@
 <div id="ov"></div>
 <div id="table"></div>
 <div id="gun"><span>🔫</span></div>
+<svg id="scope" viewBox="0 0 64 64"><g fill="none" stroke="#ff2b45" stroke-width="2.5"><circle cx="32" cy="32" r="20"/><circle cx="32" cy="32" r="3" fill="#ff2b45"/><path d="M32 2v18M32 44v18M2 32h18M44 32h18"/></g></svg>
+<div id="brief"></div>
 <div id="painter"><div class="card pcard"><div class="stamp">MUGSHOT</div><h2>Add Mugshot</h2><div style="font-size:13px">🪣 Fill in a face, then add hats, ties, medals…</div>
   <canvas id="pc" width="240" height="240"></canvas>
   <div class="tools" id="ptools"></div>
@@ -297,7 +328,7 @@
 const $ = s => document.querySelector(s)
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 let S = JSON.parse(sessionStorage.getItem('redscare') || 'null') // {code, id} per tab, so several tabs = several players
-let st = null, es = null, showRole = false, seen = {}
+let st = null, es = null, seen = {}
 const urlRoom = new URLSearchParams(location.search).get('room')?.toUpperCase()
 
 const COLORS = ['#c9b68a','#e0b23a','#8fb0d9','#d98f8f','#a9c49a','#c4a0d9','#d9b48f','#9ad3cf','#d9d38f','#b8b8b8']
@@ -410,8 +441,10 @@ function turnAlert() { const t = st ? myTurn(st) : ''; if (t && t !== lastTurn) 
 setInterval(() => st?.phase === 'vote' && myTurn(st) && !fxBusy && sfx('tick'), 1000)
 
 function onState(next) {
-  const prevVoted = st?.voted?.length || 0
+  const prevVoted = st?.voted?.length || 0, prevPhase = st?.phase
   st = next
+  // A new game just began (seen live, not on a reload): hand out the sealed orders.
+  if ((prevPhase === 'lobby' || prevPhase === 'over') && st.phase === 'nominate' && me()) setTimeout(() => openBrief(true), 400)
   if (!st.players.some(p => p.id === S.id && !p.kicked)) return leave('You were thrown out of the room.')
   // Countdowns arrive as "ms left"; turn them into local deadlines so the clocks tick between updates.
   const t = performance.now(); voteAt = t + (st.voteLeft || 0); st.players.forEach(p => dropAt[p.id] = t + p.dropLeft)
@@ -491,9 +524,10 @@ function enter(j) {
   es?.close(); es = new EventSource(`/events?code=${S.code}&id=${S.id}`)
   fxSeen = null; fxQueue = []
   es.onmessage = e => onState(JSON.parse(e.data))
+  es.addEventListener('aim', e => showAim(JSON.parse(e.data)))
   es.onerror = () => { if (es.readyState === 2) leave('Lost that room. It may have closed.') } // 2 = CLOSED: server said no
 }
-function leave(msg) { es?.close(); S = st = null; sessionStorage.removeItem('redscare'); history.replaceState(null, '', '/'); if (msg) toast(msg); render() }
+function leave(msg) { closeBrief(); hideAim(); es?.close(); S = st = null; sessionStorage.removeItem('redscare'); history.replaceState(null, '', '/'); if (msg) toast(msg); render() }
 
 async function host() { const j = await api({ type:'create', name:$('#name').value }); if (!j.error) enter(j) }
 async function join() { const j = await api({ type:'join', code:$('#code').value.trim().toUpperCase(), name:$('#name').value, id:null }); if (!j.error) enter(j) }
@@ -546,12 +580,42 @@ addEventListener('pointermove', e => {
   if (!document.body.classList.contains('aiming')) return
   const r = $('#gun').getBoundingClientRect(), a = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) * 180 / Math.PI
   $('#gun span').style.transform = `rotate(${a - 180}deg)` // the emoji's barrel points left
+  sendAim(e.clientX, e.clientY, e.target.closest?.('.seat.target')?.dataset.id)
 })
+
+// ---- Live aim: the President's crosshair is shown to everyone, placed relative to the portrait row
+// (x as a fraction across the row, y in px up from the bottom) so it lands on the same face on any screen.
+const rowBox = () => { const s = document.querySelectorAll('#table .seat'); if (!s.length) return null
+  const a = s[0].getBoundingClientRect(), b = s[s.length - 1].getBoundingClientRect(); return { left:a.left, width:b.right - a.left } }
+let aimSent = 0, aimLast = null
+function sendAim(cx, cy, target, fired = false) {
+  const r = rowBox(); if (!r) return
+  aimLast = { x:(cx - r.left) / r.width, y:innerHeight - cy, target:target || null, fired }
+  if (!fired && performance.now() - aimSent < 80) return clearTimeout(sendAim.t), sendAim.t = setTimeout(() => sendAim(cx, cy, target), 90) // ~12 updates a second
+  aimSent = performance.now(); clearTimeout(sendAim.t)
+  fetch('/api', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ code:S.code, id:S.id, type:'aim', ...aimLast }) }).catch(() => {}) // silent: no toasts mid-aim
+}
+let aimTarget = null
+function showAim(a) {
+  const sc = $('#scope'), r = rowBox()
+  if (!r || st?.phase !== 'power' || st.power !== 'execute' || st.me === st.president) return sc.classList.remove('on')
+  sc.style.left = r.left + a.x * r.width + 'px'; sc.style.top = innerHeight - a.y + 'px'; sc.classList.add('on')
+  if (a.target !== aimTarget) {
+    document.querySelectorAll('#table .seat.aimed').forEach(s => s.classList.remove('aimed'))
+    if (a.target) { document.querySelector(`#table .seat[data-id="${CSS.escape(a.target)}"]`)?.classList.add('aimed'); sfx('tick') }
+    aimTarget = a.target; document.body.classList.toggle('insights', a.target === st.me)
+  }
+  if (a.fired) { sc.classList.add('fire'); document.querySelector(`#table .seat[data-id="${CSS.escape(a.target)}"]`)?.classList.add('shot'); sfx('gun')
+    const f = document.createElement('div'); f.className = 'flashbang'; document.body.append(f); setTimeout(() => f.remove(), 400) }
+}
+function hideAim() { $('#scope').classList.remove('on', 'fire'); document.body.classList.remove('insights'); aimTarget = null
+  document.querySelectorAll('#table .seat.aimed').forEach(s => s.classList.remove('aimed')) }
 $('#table').addEventListener('click', e => { const s = e.target.closest('.seat.target'); if (s) shoot(s) })
 $('#table').addEventListener('keydown', e => { const s = e.target.closest('.seat.target'); if (s && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); shoot(s) } })
 function shoot(seat) {
   if (fired || !aiming()) return; fired = true
   seat.classList.add('shot'); $('#gun').classList.add('bang'); document.body.classList.add('recoil'); sfx('gun')
+  const r = seat.querySelector('.fig').getBoundingClientRect(); sendAim(r.left + r.width / 2, r.top + 30, seat.dataset.id, true)
   const f = document.createElement('div'); f.className = 'flashbang'; document.body.append(f)
   setTimeout(() => { f.remove(); $('#gun').classList.remove('bang'); document.body.classList.remove('recoil') }, 400)
   setTimeout(() => act('power', { target:seat.dataset.id }), 1100)
@@ -624,6 +688,7 @@ function render() {
   if (want === 'lobby') { patch('#table', seats()); drawStrings(); return patch('#main', lobby()) }
   if (fxBusy) return // hold the table still until the reveal is over
   document.body.classList.toggle('aiming', !!aiming()); if (!aiming()) fired = false
+  if (st.phase !== 'power' || st.power !== 'execute') hideAim()
   patch('#table', seats()); drawStrings()
   patch('#drops', drops())
   patch('#board', board())
@@ -792,12 +857,32 @@ function players() {
 }
 
 function dossier() {
-  const r = ROLE[me().role], allies = st.players.filter(p => p.id !== st.me && p.role && st.phase !== 'over')
-  return `<div class="dossier ${showRole ? 'open' : ''}" onclick="showRole=!showRole;render()">${showRole
-    ? `<div style="font-size:30px">${r[0]}</div>You are <b>${r[1] === 'The Chairman' ? 'THE CHAIRMAN' : 'a ' + r[1].toUpperCase()}</b><div style="font-size:13px;opacity:.85;margin-top:4px">${r[2]}</div>
-       ${allies.length ? `<div style="font-size:13px;margin-top:6px">☭ Comrades: ${allies.map(p => esc(p.name) + (p.role === 'chairman' ? ' ★' : '')).join(', ')}</div>` : ''}`
-    : '📁 Your dossier — tap to open (cover your screen)'}</div>`
+  return `<button class="dossier" onclick="openBrief()">📁 Your dossier<small>hold to peek · cover your screen</small></button>`
 }
+
+// ---- Role briefing: a sealed folder you press and hold to slide your role card out. Let go and it's back inside.
+function openBrief(first) {
+  const m = me(), r = ROLE[m.role], allies = st.players.filter(p => p.id !== st.me && p.role && st.phase !== 'over')
+  const b = $('#brief')
+  b.innerHTML = `<div class="bwrap">${first ? '<h1>Your orders have arrived</h1>' : ''}
+    <div class="bfolder" id="bfolder" tabindex="0" aria-label="Hold to read your role">
+      <div class="bback"></div>
+      <div class="bcard ${m.role}"><div class="bicon">${r[0]}</div><div class="btitle">${r[1] === 'The Chairman' ? 'THE CHAIRMAN' : r[1].toUpperCase()}</div>
+        <p>${r[2]}</p>${allies.length ? `<p class="ballies">☭ Your comrades: <b>${allies.map(p => esc(p.name) + (p.role === 'chairman' ? ' ★' : '')).join(', ')}</b></p>` : ''}</div>
+      <div class="bfront"><span class="bstamp">TOP SECRET</span><div class="blabel">DOSSIER ${st.code}-${st.players.indexOf(m) + 1}<br>AGENT: ${esc(m.name)}</div><i class="clip"></i></div>
+    </div>
+    <div class="bhint">Press and hold the folder to read. Let go to hide it.</div>
+    <button class="gold" onclick="closeBrief()">🔥 Burn it and take my seat</button></div>`
+  b.className = 'on'; sfx('rustle')
+  const f = $('#bfolder'), open = on => { if (f.classList.contains('open') !== on) { f.classList.toggle('open', on); sfx(on ? 'swoosh' : 'flip') } }
+  f.onpointerdown = e => { e.preventDefault(); f.setPointerCapture(e.pointerId); open(true) }
+  f.onpointerup = f.onpointercancel = f.onlostpointercapture = () => open(false)
+  f.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); open(true) } }
+  f.onkeyup = () => open(false)
+  f.focus()
+}
+function closeBrief() { $('#brief').className = ''; $('#brief').innerHTML = '' }
+addEventListener('keydown', e => e.key === 'Escape' && $('#brief').className && closeBrief())
 
 // ---- Face painter: brush, eraser, bucket fill, sizes, colours, undo.
 const PAL = ['#000000','#ffffff','#7f7f7f','#c1c1c1','#c8102e','#ff7f27','#ffd34e','#2e9e44','#2b5aa8','#7ec8f2','#7b3fa0','#ff9ad5','#8b4513','#f1c27d','#e0ac69','#5c3317']

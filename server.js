@@ -75,6 +75,14 @@ function handleApi(body, res) {
     return send(res, 200, { code, id })
   }
   if (room.players.find(p => p.id === body.id)?.kicked) return send(res, 403, { error: 'The host threw you out of that game.' })
+  // The President's crosshair during an execution: relayed as a tiny event, not a full state update, so it can be live.
+  if (body.type === 'aim') {
+    if (room.phase !== 'power' || room.power !== 'execute' || body.id !== room.president) return send(res, 400, { error: 'Not aiming.' })
+    const num = v => Number.isFinite(v) ? Math.round(Math.min(Math.max(v, -1), 5000) * 1000) / 1000 : 0
+    const aim = JSON.stringify({ x: num(body.x), y: num(body.y), target: room.players.some(p => p.id === body.target) ? body.target : null, fired: body.fired === true })
+    for (const s of streams.get(code) || []) if (s.id !== body.id) s.res.write(`event: aim\ndata: ${aim}\n\n`)
+    return send(res, 200, {})
+  }
   const err = run(room, () => G.act(room, body.id, body))
   if (err) return send(res, 400, { error: err })
   push(room); send(res, 200, {})
